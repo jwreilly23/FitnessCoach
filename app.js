@@ -1277,6 +1277,7 @@ const CHART_SURFACE = '#1a1a1a';
 // Time range toggle. Short ranges use weekly bars; longer ranges switch to
 // monthly bars so a year stays readable on a phone (13 bars instead of 52).
 const RANGES = {
+  '1w': { days: 7,    unit: 'day'   },
   '1m': { months: 1,  unit: 'week'  },
   '3m': { months: 3,  unit: 'week'  },
   '6m': { months: 6,  unit: 'month' },
@@ -1288,6 +1289,12 @@ let earliestWorkout = null; // set by renderProgress, used for the All range
 const rangeUnit = () => RANGES[progressRange].unit;
 
 function rangeStart() {
+  if (RANGES[progressRange].days) {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - (RANGES[progressRange].days - 1));
+    return d;
+  }
   if (!RANGES[progressRange].months) {
     const first = earliestWorkout || new Date();
     return new Date(first.getFullYear(), first.getMonth(), 1);
@@ -1305,7 +1312,10 @@ const monthKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
 // including empty ones so gaps are visible
 function periodBuckets() {
   const start = rangeStart(), keys = [];
-  if (rangeUnit() === 'week') {
+  if (rangeUnit() === 'day') {
+    const today = parseLocalDate(localDateStr());
+    for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) keys.push(localDateStr(d));
+  } else if (rangeUnit() === 'week') {
     const thisWeek = getWeekStart(new Date());
     for (let d = getWeekStart(start); d <= thisWeek; d.setDate(d.getDate() + 7)) keys.push(localDateStr(d));
   } else {
@@ -1317,11 +1327,19 @@ function periodBuckets() {
   return keys;
 }
 
-const periodKey = w => rangeUnit() === 'week'
-  ? localDateStr(getWeekStart(new Date(w.date)))
-  : monthKey(new Date(w.date));
+// Period key for a date (Date object)
+function periodKeyForDate(d) {
+  if (rangeUnit() === 'day') return localDateStr(d);
+  if (rangeUnit() === 'week') return localDateStr(getWeekStart(d));
+  return monthKey(d);
+}
+const periodKey = w => periodKeyForDate(new Date(w.date));
 
 function periodLabel(key) {
+  if (rangeUnit() === 'day') {
+    const d = parseLocalDate(key);
+    return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getDate()}`;
+  }
   if (rangeUnit() === 'week') {
     return parseLocalDate(key).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   }
@@ -1331,6 +1349,7 @@ function periodLabel(key) {
 }
 
 const inRange = w => new Date(w.date) >= (rangeUnit() === 'week' ? getWeekStart(rangeStart()) : rangeStart());
+const unitWord = () => ({ day: 'DAY', week: 'WEEK', month: 'MONTH' })[rangeUnit()];
 
 function setupRangeToggle() {
   document.querySelectorAll('#range-toggle button').forEach(btn => {
@@ -1344,11 +1363,12 @@ function setupRangeToggle() {
 }
 
 function updateProgressLabels() {
-  const per = rangeUnit() === 'week' ? 'WEEK' : 'MONTH';
-  document.getElementById('label-workouts').textContent = `WORKOUT DAYS PER ${per}`;
+  const per = unitWord();
+  const daily = rangeUnit() === 'day';
+  document.getElementById('label-workouts').textContent = daily ? 'WORKOUT DAYS — LAST 7 DAYS' : `WORKOUT DAYS PER ${per}`;
   document.getElementById('label-cardio').textContent   = `CARDIO MINUTES PER ${per}`;
   document.getElementById('label-azm').textContent      = `ACTIVE ZONE MINUTES PER ${per}`;
-  document.getElementById('label-steps').textContent    = `AVERAGE DAILY STEPS BY ${per}`;
+  document.getElementById('label-steps').textContent    = daily ? 'DAILY STEPS' : `AVERAGE DAILY STEPS BY ${per}`;
 }
 
 function stackedBarOptions(yTitle, unit) {
@@ -1410,6 +1430,7 @@ function drawChart(key, canvasId, labels, datasets, options) {
   progressCharts[key] = new Chart(ctx, { type: 'bar', data: { labels, datasets }, options });
 }
 
+// A day also counts with 60+ cardio minutes (see isWorkoutDay).
 // A day counts as a workout day if it has 30+ cardio load (Active Zone Minutes
 // from Fitbit, across cardio and lifting), or more than 30 min of weightlifting.
 // Cardio without an AZM value (hand-typed, or Fitbit didn't report one) counts its minutes as load; lifting logged
@@ -1447,12 +1468,18 @@ function gymSessionMinutes(dayWorkouts) {
   return best;
 }
 
+// Cardio minutes for a day, as shown in the cardio chart (incl. lifting minutes above 80 bpm)
+const WORKOUT_DAY_MIN_CARDIO = 60;
+const dayCardioMinutes = dayWorkouts =>
+  dayWorkouts.reduce((s, w) => s + cardioParts(w).reduce((a, c) => a + c.minutes, 0), 0);
+
 function isWorkoutDay(dayWorkouts) {
   const liftedEnough = dayWorkouts.some(w =>
     (w.fitbit?.isLift && w.fitbit.minutes > WORKOUT_DAY_MIN_LIFT) ||
     (hasLifting(w) && !w.fitbit?.minutes));
   return liftedEnough ||
     dayLoad(dayWorkouts) >= WORKOUT_DAY_MIN_LOAD ||
+    dayCardioMinutes(dayWorkouts) >= WORKOUT_DAY_MIN_CARDIO ||
     gymSessionMinutes(dayWorkouts) > WORKOUT_DAY_MIN_LIFT;
 }
 
@@ -1491,7 +1518,8 @@ function dayStatusText(dayWorkouts) {
   const gym = gymSessionMinutes(dayWorkouts);
   return { ok: false, text: `Not a workout day: ${load} cardio load (needs ${WORKOUT_DAY_MIN_LOAD})` +
     (liftMin ? `, ${liftMin} min lifting (needs over ${WORKOUT_DAY_MIN_LIFT})` : '') +
-    (gym > liftMin ? `, ${gym} min lifting + gym cardio (needs over ${WORKOUT_DAY_MIN_LIFT})` : '') };
+    (gym > liftMin ? `, ${gym} min lifting + gym cardio (needs over ${WORKOUT_DAY_MIN_LIFT})` : '') +
+    `, ${Math.round(dayCardioMinutes(dayWorkouts))} cardio min (needs ${WORKOUT_DAY_MIN_CARDIO})` };
 }
 
 function renderWorkoutsChart(workouts) {
@@ -1516,6 +1544,7 @@ function renderWorkoutsChart(workouts) {
   options.plugins.tooltip.callbacks.footer = items =>
     'Total: ' + items.reduce((s, i) => s + i.raw, 0) + ' days';
   if (rangeUnit() === 'week') options.scales.y.suggestedMax = 5; // weekly goal ceiling
+  if (rangeUnit() === 'day') { options.scales.y.max = 1; options.scales.y.ticks.stepSize = 1; }
   drawChart('workouts', 'chart-workouts', periods.map(periodLabel), datasets, options);
 }
 
@@ -1539,7 +1568,7 @@ function cardioGroup(type) {
 // sums per type (dozens of slivers per bar would be unreadable).
 function renderCardioChart(workouts) {
   const periods = periodBuckets();
-  const perEntry = rangeUnit() === 'week';
+  const perEntry = rangeUnit() !== 'month';
 
   // Monthly view: types under 10% of the range's cardio minutes fold into Other
   // so the legend only lists the ones that matter
@@ -1634,11 +1663,11 @@ function renderStepsChart() {
   const periods = periodBuckets();
   const sums = periods.map(() => 0), days = periods.map(() => 0);
   const today = localDateStr();
-  const unitWeek = rangeUnit() === 'week';
+  const daily = rangeUnit() === 'day';
   Object.entries(stepsByDate).forEach(([date, steps]) => {
-    if (date === today || !steps) return;
+    if ((date === today && !daily) || !steps) return; // averages skip today (not over yet)
     const d = parseLocalDate(date);
-    const key = unitWeek ? localDateStr(getWeekStart(d)) : monthKey(d);
+    const key = periodKeyForDate(d);
     const i = periods.indexOf(key);
     if (i < 0) return;
     sums[i] += steps;
@@ -1647,10 +1676,11 @@ function renderStepsChart() {
   const avg = sums.map((s, i) => days[i] ? Math.round(s / days[i]) : 0);
   document.getElementById('steps-empty').classList.toggle('hidden', avg.some(Boolean));
 
-  const options = stackedBarOptions('Steps / day', '');
+  const options = stackedBarOptions(daily ? 'Steps' : 'Steps / day', '');
   options.plugins.legend.display = false;
-  options.plugins.tooltip.callbacks.label = item =>
-    ` Avg ${item.raw.toLocaleString('en-US')} steps/day` + (days[item.dataIndex] ? ` (${days[item.dataIndex]} days)` : '');
+  options.plugins.tooltip.callbacks.label = item => daily
+    ? ` ${item.raw.toLocaleString('en-US')} steps` + (periods[item.dataIndex] === today ? ' (so far today)' : '')
+    : ` Avg ${item.raw.toLocaleString('en-US')} steps/day` + (days[item.dataIndex] ? ` (${days[item.dataIndex]} days)` : '');
   options.plugins.tooltip.callbacks.footer = () => '';
   options.scales.y.ticks.callback = v => v >= 1000 ? (v / 1000) + 'k' : v;
   drawChart('steps', 'chart-steps', periods.map(periodLabel),
