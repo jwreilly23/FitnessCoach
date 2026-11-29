@@ -1272,6 +1272,9 @@ const OTHER_COLOR   = '#6b6b68';
 // which stays distinct from the red (a pink/magenta would be too close to it).
 const DAY_COLORS          = ['#3987e5', '#e34948', '#199e70', '#c98500'];
 const WEIGHTLIFTING_COLOR = '#c4b5fd';
+// Lawn Mowing's default slot (violet) looked too much like the lavender
+// Weightlifting segment; olive is clearly different (and fits grass)
+const CARDIO_COLOR_OVERRIDES = { 'Lawn Mowing': '#a3a300' };
 const CHART_SURFACE = '#1a1a1a';
 
 // Time range toggle. Short ranges use weekly bars; longer ranges switch to
@@ -1606,7 +1609,7 @@ function renderCardioChart(workouts) {
   groups.forEach(g => {
     const color = g === 'Other' ? OTHER_COLOR
       : g === 'Weightlifting' ? WEIGHTLIFTING_COLOR
-      : SERIES_COLORS[exercises.cardioTypes.indexOf(g)];
+      : CARDIO_COLOR_OVERRIDES[g] || SERIES_COLORS[exercises.cardioTypes.indexOf(g)];
     if (!perEntry) {
       const ds = stackedDataset(g, periods.map(p => (entries[g][p] || []).reduce((a, b) => a + b, 0)), color);
       ds.firstOfType = true;
