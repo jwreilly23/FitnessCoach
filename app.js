@@ -1274,7 +1274,8 @@ const DAY_COLORS          = ['#3987e5', '#e34948', '#199e70', '#c98500'];
 const WEIGHTLIFTING_COLOR = '#c4b5fd';
 // Lawn Mowing's default slot (violet) looked too much like the lavender
 // Weightlifting segment; olive is clearly different (and fits grass)
-const CARDIO_COLOR_OVERRIDES = { 'Lawn Mowing': '#a3a300' };
+// Walk/Hike's default red was too close to Stairmaster's orange; light sand stands apart
+const CARDIO_COLOR_OVERRIDES = { 'Lawn Mowing': '#a3a300', 'Walk/Hike': '#e8e3a0' };
 const CHART_SURFACE = '#1a1a1a';
 
 // Time range toggle. Short ranges use weekly bars; longer ranges switch to
