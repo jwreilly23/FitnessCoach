@@ -366,7 +366,7 @@ async function initSessionForDay(dayId, { fresh = false } = {}) {
     day.exercises.filter(e => e.primary).forEach(ex => {
       const prevSets = last?.sets?.[ex.id] || [];
       sessionSets[ex.id] = prevSets.length
-        ? prevSets.map(s => ({ ...s }))
+        ? prevSets.map(s => ({ ...s, rpe: '' })) // reps/weight carry over; RPE starts blank so you can mark sets as you go
         : [{ reps: '', weight: '', rpe: '' }];
     });
     sessionCardio = [];
