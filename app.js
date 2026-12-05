@@ -532,7 +532,14 @@ async function loadBaseline(exId) {
 
   const sets = last.sets[exId];
   const dateStr = new Date(last.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  el.textContent = `Last (${dateStr}): ${sets.length}×${sets[0]?.reps} @ ${sets[0]?.weight}lbs`;
+  // Average weight across sets (the first set is often a lighter warm-up), plus the top weight
+  const weights = sets.map(st => parseFloat(st.weight)).filter(w => w > 0);
+  const avg = weights.length ? Math.round(weights.reduce((a, b) => a + b, 0) / weights.length * 2) / 2 : null;
+  const top = weights.length ? Math.max(...weights) : null;
+  const reps = sets.map(st => st.reps).filter(r => r !== '' && r != null);
+  const repsText = reps.length && reps.every(r => r == reps[0]) ? `${sets.length}×${reps[0]}` : `${sets.length} sets: ${reps.join('/')}`;
+  const weightText = avg == null ? '' : top !== avg ? ` @ avg ${avg} lbs (top ${top})` : ` @ ${avg} lbs`;
+  el.textContent = `Last (${dateStr}): ${repsText}${weightText}`;
 }
 
 // ── CARDIO ───────────────────────────────────────────────
