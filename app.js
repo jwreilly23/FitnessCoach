@@ -1742,6 +1742,8 @@ function openModal(ex) {
   const [start, end] = ex.images || [];
   document.getElementById('modal-frame-0').src = start || '';
   document.getElementById('modal-frame-1').src = end || start || '';
+  // No photos for this exercise: hide the frames instead of showing broken images
+  document.getElementById('modal-frame-0').parentElement.style.display = start ? '' : 'none';
   document.getElementById('modal-muscles').textContent =
     'Muscles: ' + ex.muscles.map(m => m.replace(/-/g, ' ')).join(', ');
   document.getElementById('modal-youtube').href = ex.youtube;

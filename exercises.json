@@ -327,7 +327,7 @@
         {
           "id": "deadlift",
           "name": "Conventional Deadlift",
-          "primary": true,
+          "primary": false,
           "muscles": [
             "lower-back",
             "hamstrings",
@@ -416,7 +416,7 @@
         {
           "id": "face-pulls",
           "name": "Face Pulls",
-          "primary": false,
+          "primary": true,
           "muscles": [
             "rear-deltoid",
             "traps",
@@ -453,6 +453,17 @@
             "images/exercises/db-curl/0.jpg",
             "images/exercises/db-curl/1.jpg"
           ]
+        },
+        {
+          "id": "cable-curl",
+          "name": "Cable Bicep Curl",
+          "primary": true,
+          "muscles": [
+            "biceps",
+            "forearms"
+          ],
+          "youtube": "https://www.youtube.com/results?search_query=cable+bicep+curl+form",
+          "images": []
         },
         {
           "id": "hammer-curl",
