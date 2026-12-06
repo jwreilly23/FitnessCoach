@@ -519,18 +519,17 @@
           ]
         },
         {
-          "id": "db-shoulder-press",
-          "name": "Dumbbell Shoulder Press",
+          "id": "arnold-press",
+          "name": "Arnold Press",
           "primary": true,
           "muscles": [
             "front-deltoid",
-            "lateral-deltoid",
-            "triceps"
+            "lateral-deltoid"
           ],
-          "youtube": "https://www.youtube.com/watch?v=qEwKCR5JCog",
+          "youtube": "https://www.youtube.com/watch?v=6Z15_WdXmVw",
           "images": [
-            "images/exercises/db-shoulder-press/0.jpg",
-            "images/exercises/db-shoulder-press/1.jpg"
+            "images/exercises/arnold-press/0.jpg",
+            "images/exercises/arnold-press/1.jpg"
           ]
         },
         {
@@ -561,17 +560,18 @@
           ]
         },
         {
-          "id": "arnold-press",
-          "name": "Arnold Press",
+          "id": "db-shoulder-press",
+          "name": "Dumbbell Shoulder Press",
           "primary": false,
           "muscles": [
             "front-deltoid",
-            "lateral-deltoid"
+            "lateral-deltoid",
+            "triceps"
           ],
-          "youtube": "https://www.youtube.com/watch?v=6Z15_WdXmVw",
+          "youtube": "https://www.youtube.com/watch?v=qEwKCR5JCog",
           "images": [
-            "images/exercises/arnold-press/0.jpg",
-            "images/exercises/arnold-press/1.jpg"
+            "images/exercises/db-shoulder-press/0.jpg",
+            "images/exercises/db-shoulder-press/1.jpg"
           ]
         },
         {
