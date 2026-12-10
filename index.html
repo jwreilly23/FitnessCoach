@@ -7,7 +7,7 @@
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  <meta name="theme-color" content="#e85d04" />
+  <meta name="theme-color" content="#0e9aa7" />
   <link rel="stylesheet" href="style.css" />
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -57,9 +57,14 @@
       <p id="next-workout-sub" class="muted"></p>
       <button class="btn btn-primary" id="start-workout-btn">Start Workout</button>
     </div>
-    <div class="card" id="week-summary-card">
-      <div class="card-label">THIS WEEK</div>
-      <div class="stat-row" id="week-stats"></div>
+    <div class="card" id="week-goals-card">
+      <div class="card-label">THIS WEEK'S GOALS</div>
+      <div id="week-goals"></div>
+    </div>
+    <div class="card" id="last-week-card">
+      <div class="card-label">LAST WEEK</div>
+      <p id="last-week-facts" class="last-week-facts"></p>
+      <p id="last-week-cheer" class="muted last-week-cheer"></p>
     </div>
     <div class="card" id="streak-card">
       <div class="card-label">STREAK</div>
@@ -215,6 +220,17 @@
     <a id="modal-youtube" href="#" target="_blank" rel="noopener" class="btn btn-secondary btn-full mt-8">
       ▶ Watch on YouTube
     </a>
+  </div>
+</div>
+
+<!-- ── SAVE SUMMARY (shown after saving a new workout) ── -->
+<div id="save-summary" class="modal hidden">
+  <div class="modal-backdrop"></div>
+  <div class="modal-box save-summary-box">
+    <h3 id="save-summary-title">Workout saved!</h3>
+    <p id="save-summary-sub" class="muted"></p>
+    <ul id="save-summary-prs" class="pr-list"></ul>
+    <button class="btn btn-primary btn-full mt-8" id="save-summary-done">Done</button>
   </div>
 </div>
 

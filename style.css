@@ -2,8 +2,8 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --accent:    #e85d04;
-  --accent2:   #ff8c42;
+  --accent:    #0e9aa7;
+  --accent2:   #3fc1cb;
   --bg:        #0f0f0f;
   --surface:   #1a1a1a;
   --surface2:  #252525;
@@ -520,3 +520,23 @@ textarea.input-field { resize: vertical; }
 /* Per-day workout-day status in History */
 .history-day-status { font-size: 12px; color: var(--muted); margin: 14px 2px 6px; }
 .history-day-status.ok { color: var(--green, #48bb78); }
+
+/* Save summary + confetti */
+.confetti-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 300; }
+.save-summary-box h3 { color: var(--accent); margin-bottom: 4px; }
+.pr-list { list-style: none; margin: 14px 0 4px; display: flex; flex-direction: column; gap: 8px; }
+.pr-list li {
+  background: var(--surface2); border-left: 3px solid var(--accent);
+  padding: 10px 12px; font-size: 14px; font-weight: 600;
+}
+.pr-list .pr-was { font-weight: 400; color: var(--muted); font-size: 12px; }
+
+/* Home: goals and last week */
+.goal-row + .goal-row { margin-top: 12px; }
+.goal-top { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+.goal-top span:last-child { color: var(--muted); }
+.goal-row.met .goal-top span:last-child { color: var(--accent); font-weight: 600; }
+.goal-bar { height: 8px; background: var(--surface2); border-radius: 4px; overflow: hidden; }
+.goal-bar div { height: 100%; background: var(--accent); border-radius: 4px; }
+.last-week-facts { font-size: 15px; font-weight: 600; }
+.last-week-cheer { font-size: 13px; margin-top: 4px; }

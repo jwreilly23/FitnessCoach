@@ -202,20 +202,62 @@ async function renderHome() {
     document.querySelector('[data-view="log"]').click();
   };
 
-  // Week stats
-  const weekStart = getWeekStart(now);
-  const thisWeek  = workouts.filter(w => new Date(w.date) >= weekStart);
-  const cardioMin = thisWeek.reduce((s, w) => s + cardioParts(w).reduce((a, c) => a + c.minutes, 0), 0);
-  document.getElementById('week-stats').innerHTML = `
-    <div class="stat-box"><div class="stat-val">${Object.values(groupByDate(thisWeek)).filter(isWorkoutDay).length}</div><div class="stat-lbl">Workout days</div></div>
-    <div class="stat-box"><div class="stat-val">${cardioMin}</div><div class="stat-lbl">Cardio min</div></div>
-    <div class="stat-box"><div class="stat-val">${Math.round(cardioMin/60*10)/10}</div><div class="stat-lbl">Cardio hrs</div></div>
-  `;
+  renderWeekCards(workouts, now);
 
   // Streak
   const streak = calcStreak(workouts);
   document.getElementById('streak-display').innerHTML =
     `${streak} <span>${streak === 1 ? 'day' : 'days'}</span>`;
+}
+
+// ── HOME: LAST WEEK + THIS WEEK'S GOALS ──────────────────
+function weekStats(workouts, start) {
+  const end = new Date(start);
+  end.setDate(end.getDate() + 7);
+  const inWeek = workouts.filter(w => { const d = new Date(w.date); return d >= start && d < end; });
+  return {
+    days: Object.values(groupByDate(inWeek)).filter(isWorkoutDay).length,
+    cardio: Math.round(inWeek.reduce((s, w) => s + cardioParts(w).reduce((a, c) => a + c.minutes, 0), 0)),
+    prs: inWeek.reduce((s, w) => s + workoutPRs(w, workouts).length, 0)
+  };
+}
+
+function renderWeekCards(workouts, now) {
+  const thisStart = getWeekStart(now);
+  const lastStart = new Date(thisStart); lastStart.setDate(lastStart.getDate() - 7);
+  const prevStart = new Date(thisStart); prevStart.setDate(prevStart.getDate() - 14);
+  const thisW = weekStats(workouts, thisStart);
+  const last = weekStats(workouts, lastStart);
+  const prev = weekStats(workouts, prevStart);
+
+  // Last week: brief, positive
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const facts = [plural(last.days, 'workout day'), `${last.cardio} cardio min`]
+    .concat(last.prs ? [plural(last.prs, 'PR')] : []);
+  let cheer;
+  if (!last.days && !last.cardio) cheer = 'Fresh start this week. Let\'s go!';
+  else if (last.days > prev.days) cheer = `Up ${plural(last.days - prev.days, 'day')} on the week before. Great momentum!`;
+  else if (last.days === prev.days && last.cardio > prev.cardio) cheer = 'Same days, more cardio. Nice push!';
+  else if (last.days === prev.days) cheer = 'Matched the week before. Solid consistency!';
+  else if (last.prs) cheer = 'New PRs on the board. Strong week!';
+  else cheer = 'Every session counts. Keep it rolling!';
+  document.getElementById('last-week-facts').textContent = facts.join(' · ');
+  document.getElementById('last-week-cheer').textContent = cheer;
+
+  // This week's goals: one more day than last week (3 to 5), and ~10% more cardio
+  const dayGoal = Math.min(5, Math.max(3, last.days < 4 ? last.days + 1 : last.days));
+  const cardioGoal = Math.max(60, Math.ceil(Math.round(last.cardio * 1.1) / 10) * 10);
+  const goalRow = (label, have, goal, unit) => {
+    const pct = Math.min(100, Math.round(have / goal * 100));
+    const met = have >= goal;
+    return `<div class="goal-row${met ? ' met' : ''}">
+      <div class="goal-top"><span>${label}</span><span>${met ? 'Done ✓' : `${have} / ${goal}${unit}`}</span></div>
+      <div class="goal-bar"><div style="width:${pct}%"></div></div>
+    </div>`;
+  };
+  document.getElementById('week-goals').innerHTML =
+    goalRow('Workout days', thisW.days, dayGoal, '') +
+    goalRow('Cardio minutes', thisW.cardio, cardioGoal, ' min');
 }
 
 // A saved entry with lifting sets (cardio-only entries don't count as a training day)
@@ -1068,6 +1110,121 @@ async function importFitbitSessions(dataPoints) {
   return parts.join(' ');
 }
 
+// ── PERSONAL RECORDS ─────────────────────────────────────
+// PRs for one workout, compared with every workout logged before it.
+// Per exercise (only once it has history): a new top weight; otherwise more reps
+// at the day's top weight than ever done at that weight or heavier; and the most
+// sets ever logged for it. Bodyweight exercises (no weight) use best reps.
+function workoutPRs(workout, allWorkouts) {
+  const before = allWorkouts.filter(w => w.id !== workout.id && new Date(w.date) < new Date(workout.date));
+  const num = v => parseFloat(v) || 0;
+  const prs = [];
+  Object.entries(workout.sets || {}).forEach(([exId, rows]) => {
+    const sets = rows.filter(r => num(r.reps) > 0 || num(r.weight) > 0);
+    if (!sets.length) return;
+    const pastSessions = before.map(w => (w.sets?.[exId] || []).filter(r => num(r.reps) > 0 || num(r.weight) > 0))
+      .filter(s => s.length);
+    if (!pastSessions.length) return; // first time: nothing to beat yet
+    const past = pastSessions.flat();
+    const name = exerciseById(exId)?.name || exId;
+
+    const top = Math.max(...sets.map(r => num(r.weight)));
+    const pastTop = Math.max(...past.map(r => num(r.weight)));
+    if (top > 0 && top > pastTop) {
+      prs.push({ exId, name, kind: 'weight', text: `${name}: top weight ${top} lbs`, was: `was ${pastTop}` });
+    } else {
+      const reps = Math.max(...sets.filter(r => num(r.weight) === top).map(r => num(r.reps)));
+      const pastReps = Math.max(0, ...past.filter(r => num(r.weight) >= top).map(r => num(r.reps)));
+      if (reps > pastReps) {
+        prs.push({ exId, name, kind: 'reps',
+          text: top > 0 ? `${name}: ${reps} reps at ${top} lbs` : `${name}: ${reps} reps`, was: `was ${pastReps}` });
+      }
+    }
+    const pastMostSets = Math.max(...pastSessions.map(s => s.length));
+    if (sets.length > pastMostSets) {
+      prs.push({ exId, name, kind: 'sets', text: `${name}: ${sets.length} sets`, was: `was ${pastMostSets}` });
+    }
+  });
+  return prs;
+}
+
+// ── CONFETTI ─────────────────────────────────────────────
+// Small self-contained burst (works offline); skipped if the phone asks for reduced motion
+function launchConfetti() {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'confetti-canvas';
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = innerWidth * dpr;
+  canvas.height = innerHeight * dpr;
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const colors = ['#0e9aa7', '#3fc1cb', '#ffffff', '#c98500', '#e8e3a0', '#c4b5fd'];
+  const pieces = Array.from({ length: 140 }, () => ({
+    x: innerWidth / 2 + (Math.random() - 0.5) * 80,
+    y: innerHeight * 0.35,
+    vx: (Math.random() - 0.5) * 14,
+    vy: -Math.random() * 14 - 4,
+    w: 6 + Math.random() * 6,
+    h: 8 + Math.random() * 8,
+    rot: Math.random() * Math.PI,
+    vr: (Math.random() - 0.5) * 0.3,
+    color: colors[Math.floor(Math.random() * colors.length)]
+  }));
+  const start = performance.now();
+  const frame = now => {
+    const t = now - start;
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - 1600) / 600);
+    pieces.forEach(p => {
+      p.vy += 0.35; p.vx *= 0.99;
+      p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    });
+    if (t < 2200) requestAnimationFrame(frame); else canvas.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+// Summary sheet after saving a new workout: PRs, or a short positive line
+function showSaveSummary(workout, prs) {
+  const setCount = Object.values(workout.sets || {}).reduce((s, rows) => s + rows.length, 0);
+  const exCount = Object.keys(workout.sets || {}).length;
+  const cardioMin = cardioParts(workout).reduce((s, c) => s + c.minutes, 0);
+  const done = [
+    exCount ? `${setCount} set${setCount === 1 ? '' : 's'} across ${exCount} exercise${exCount === 1 ? '' : 's'}` : '',
+    cardioMin ? `${cardioMin} cardio min` : ''
+  ].filter(Boolean).join(' · ');
+
+  document.getElementById('save-summary-title').textContent =
+    prs.length ? `Workout saved · ${prs.length} PR${prs.length === 1 ? '' : 's'}!` : 'Workout saved!';
+  document.getElementById('save-summary-sub').textContent =
+    prs.length ? done : `${done}. Nice work — every session counts.`;
+  const list = document.getElementById('save-summary-prs');
+  list.innerHTML = '';
+  prs.forEach(pr => {
+    const li = document.createElement('li');
+    const what = document.createElement('span');
+    what.textContent = pr.text;
+    const was = document.createElement('span');
+    was.className = 'pr-was';
+    was.textContent = ` (${pr.was})`;
+    li.append(what, was);
+    list.appendChild(li);
+  });
+  document.getElementById('save-summary').classList.remove('hidden');
+}
+
+function closeSaveSummary() {
+  document.getElementById('save-summary').classList.add('hidden');
+}
+
 // ── SAVE WORKOUT ─────────────────────────────────────────
 async function saveWorkout() {
   // Include cardio that was entered but not yet added with "Add Cardio"
@@ -1118,9 +1275,15 @@ async function saveWorkout() {
     notes:  document.getElementById('workout-notes').value.trim()
   };
 
-  await dbPut('workouts', workout);
-  showToast(editingWorkout ? 'Workout updated!' : isToday ? 'Workout saved!'
-    : `Saved for ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`, 'success');
+  workout.id = await dbPut('workouts', workout);
+  if (editingWorkout) {
+    showToast('Workout updated!', 'success');
+  } else {
+    // New workout: celebrate, then show PRs (or a quick recap)
+    launchConfetti();
+    showSaveSummary(workout, workoutPRs(workout, await dbGetAll('workouts')));
+    if (!isToday) showToast(`Saved for ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`, 'success');
+  }
   await renderHome();
   setLogDate(localDateStr()); // back to today so the next log isn't misdated
 }
@@ -1716,11 +1879,11 @@ function renderWeightChart(workouts, exId) {
       labels: points.map(p => p.x),
       datasets: [{
         data: points.map(p => p.y),
-        borderColor: '#e85d04',
-        backgroundColor: 'rgba(232,93,4,0.15)',
+        borderColor: '#0e9aa7',
+        backgroundColor: 'rgba(14,154,167,0.15)',
         tension: 0.3,
         fill: true,
-        pointBackgroundColor: '#e85d04'
+        pointBackgroundColor: '#0e9aa7'
       }]
     },
     options: {
@@ -1732,6 +1895,8 @@ function renderWeightChart(workouts, exId) {
 
 // ── MODAL ────────────────────────────────────────────────
 function setupModal() {
+  document.getElementById('save-summary-done').onclick = closeSaveSummary;
+  document.querySelector('#save-summary .modal-backdrop').onclick = closeSaveSummary;
   document.getElementById('modal-close-btn').onclick = closeModal;
   document.querySelector('.modal-backdrop').onclick = closeModal;
 }

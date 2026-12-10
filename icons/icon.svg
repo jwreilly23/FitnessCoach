@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <!-- Full-bleed background so the icon also works as a maskable (Android adaptive) icon -->
-  <rect width="512" height="512" fill="#e85d04"/>
+  <rect width="512" height="512" fill="#0e9aa7"/>
   <!-- Dumbbell, kept inside the central 60% safe zone -->
   <g fill="#fff" transform="rotate(-35 256 256)">
     <rect x="176" y="238" width="160" height="36" rx="10"/>
