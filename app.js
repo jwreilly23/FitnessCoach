@@ -244,9 +244,17 @@ function renderWeekCards(workouts, now) {
   document.getElementById('last-week-facts').textContent = facts.join(' · ');
   document.getElementById('last-week-cheer').textContent = cheer;
 
-  // This week's goals: one more day than last week (3 to 5), and ~10% more cardio
-  const dayGoal = Math.min(5, Math.max(3, last.days < 4 ? last.days + 1 : last.days));
-  const cardioGoal = Math.max(60, Math.ceil(Math.round(last.cardio * 1.1) / 10) * 10);
+  // This week's goals, kept achievable:
+  // - workout days: 4, or 3 if last week had fewer than 3
+  // - cardio: average weekly cardio minutes over the last 4 full weeks (nearest 10, at least 30)
+  const dayGoal = last.days < 3 ? 3 : 4;
+  let monthCardio = 0;
+  for (let k = 1; k <= 4; k++) {
+    const start = new Date(thisStart);
+    start.setDate(start.getDate() - 7 * k);
+    monthCardio += weekStats(workouts, start).cardio;
+  }
+  const cardioGoal = Math.max(30, Math.round(monthCardio / 4 / 10) * 10);
   const goalRow = (label, have, goal, unit) => {
     const pct = Math.min(100, Math.round(have / goal * 100));
     const met = have >= goal;
