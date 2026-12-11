@@ -85,6 +85,7 @@ function dayById(id) {
 const exerciseById = id => exercises.days.flatMap(d => d.exercises).find(e => e.id === id);
 let sessionSets = {};   // { exerciseId: [{reps, weight, rpe}] }
 let sessionCardio = []; // [{ type, minutes }]
+let sessionFitbit = null; // Fitbit lifting session attached to the workout on the form
 let progressCharts = {};
 let logDate = localDateStr(); // 'YYYY-MM-DD' (local) the workout is logged for
 let logDatePicked = false;
@@ -410,6 +411,7 @@ async function initSessionForDay(dayId, { fresh = false } = {}) {
       sessionSets[exId] = rows.map(r => ({ ...r }));
     });
     sessionCardio = (editingWorkout.cardio || []).map(c => ({ ...c }));
+    sessionFitbit = editingWorkout.fitbit ? { ...editingWorkout.fitbit } : null;
     document.getElementById('workout-notes').value = editingWorkout.notes || '';
   } else {
     const last = workoutsUpToLogDate(all).filter(w => w.dayId === dayId).sort(byNewest)[0];
@@ -420,6 +422,7 @@ async function initSessionForDay(dayId, { fresh = false } = {}) {
         : [{ reps: '', weight: '', rpe: '' }];
     });
     sessionCardio = [];
+    sessionFitbit = null;
     document.getElementById('workout-notes').value = '';
   }
 
@@ -713,10 +716,16 @@ function checkFitbit() {
   list.innerHTML = '<p class="muted">Checking Fitbit…</p>';
   getFitbitToken()
     .then(token => fetchFitbitSessions(forDate, token))
-    .then(sessions => {
+    .then(async sessions => {
       if (forDate !== logDate) return; // date changed while loading
       fitbitSessions = sessions;
+      fitbitLinkedElsewhere = await liftIdsOnOtherWorkouts();
       renderFitbitList();
+      // Attach the day's Fitbit lifting session automatically (its heart rate feeds cardio minutes)
+      if (!sessionFitbit) {
+        const lift = sessions.map(fitbitSessionInfo).find(x => x.isLift && !fitbitLinkedElsewhere.has(x.id));
+        if (lift) await attachLiftSession(lift);
+      }
       const twoWeeksAgo = new Date(); twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
       if (fitbitToken) fetchFitbitSteps(localDateStr(twoWeeksAgo), fitbitToken.value).catch(() => {});
     })
@@ -753,6 +762,45 @@ function fitbitSessionInfo(dp) {
   };
 }
 
+// Fitbit lifting sessions already attached to a different workout that has logged sets
+let fitbitLinkedElsewhere = new Set();
+async function liftIdsOnOtherWorkouts() {
+  const ids = new Set();
+  (await dbGetAll('workouts')).forEach(w => {
+    if (w.fitbit?.id && hasLifting(w) && w.id !== editingWorkout?.id) ids.add(w.fitbit.id);
+  });
+  return ids;
+}
+
+// Remove stand-alone "Weightlifting (Fitbit)" entries (imported by a sync) for a session
+// that now lives on a logged workout, so it isn't counted twice
+async function removeStandaloneLift(fitbitId, keepId) {
+  for (const w of await dbGetAll('workouts')) {
+    if (w.id !== keepId && w.fitbit?.id === fitbitId && !hasLifting(w) && !(w.cardio || []).length) {
+      await dbDelete('workouts', w.id);
+    }
+  }
+}
+
+// Attach a Fitbit lifting session to the workout on the form, with its minutes above 80 bpm.
+// When editing a saved workout it's saved right away (no need to tap Update).
+async function attachLiftSession(s) {
+  const meta = fitbitMeta(s);
+  try {
+    meta.hrMinutes = await fetchHrMinutes(s.startTime, s.endTime, fitbitToken.value);
+    meta.hrChecked = true;
+  } catch { /* the next sync will retry the heart-rate check */ }
+  sessionFitbit = meta;
+  if (editingWorkout) {
+    editingWorkout.fitbit = meta;
+    await dbPut('workouts', editingWorkout);
+    await removeStandaloneLift(meta.id, editingWorkout.id);
+    renderHome();
+  }
+  renderFitbitList();
+  showToast(`Fitbit lifting attached${meta.hrMinutes ? ` · ${meta.hrMinutes} cardio min` : ''}`, 'success');
+}
+
 function renderFitbitList() {
   const list = document.getElementById('fitbit-list');
   list.innerHTML = '';
@@ -777,6 +825,21 @@ function renderFitbitList() {
     row.querySelector('.fitbit-name').textContent =
       s.name + (s.isLift ? ' (lifting)' : s.cardioType !== s.name ? ` → ${s.cardioType}` : '');
     row.querySelector('.fitbit-meta').textContent = details;
+    if (s.isLift) {
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-secondary fitbit-add';
+      if (sessionFitbit?.id === s.id) {
+        btn.textContent = 'Attached ✓';
+        btn.disabled = true;
+      } else if (fitbitLinkedElsewhere.has(s.id)) {
+        btn.textContent = 'On another workout';
+        btn.disabled = true;
+      } else {
+        btn.textContent = 'Attach';
+        btn.onclick = async () => { btn.disabled = true; btn.textContent = 'Attaching…'; await attachLiftSession(s); };
+      }
+      row.appendChild(btn);
+    }
     if (!s.isLift) {
       const btn = document.createElement('button');
       btn.className = 'btn btn-secondary fitbit-add';
@@ -1275,7 +1338,7 @@ async function saveWorkout() {
 
   const workout = {
     ...(editingWorkout ? { id: editingWorkout.id } : {}),
-    ...(editingWorkout?.fitbit ? { fitbit: editingWorkout.fitbit } : {}),
+    ...(sessionFitbit ? { fitbit: sessionFitbit } : {}),
     dayId:  activeDay === OTHER_DAY_ID ? null : activeDay,
     date:   date.toISOString(),
     sets,
@@ -1284,6 +1347,7 @@ async function saveWorkout() {
   };
 
   workout.id = await dbPut('workouts', workout);
+  if (workout.fitbit?.id) await removeStandaloneLift(workout.fitbit.id, workout.id);
   if (editingWorkout) {
     showToast('Workout updated!', 'success');
   } else {
