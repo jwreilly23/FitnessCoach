@@ -116,6 +116,7 @@ async function boot() {
   await migrateCardioTypes();
   loadSettings();
   activeDay = await getNextDay(await dbGetAll('workouts')); // Log opens on the day that's up
+  exerciseOrder = await getSetting('exerciseOrder', {}) || {};
   await renderHome();
   renderLog();
   renderHistory();
@@ -356,6 +357,7 @@ function renderLog() {
   updateLogDateUI();
 
   document.getElementById('add-cardio-btn').onclick = addCardio;
+  setupCardDrag();
   document.getElementById('fitbit-check-btn').onclick = checkFitbit;
   document.getElementById('save-workout-btn').onclick = saveWorkout;
   document.getElementById('log-new-btn').onclick = () => initSessionForDay(activeDay, { fresh: true });
@@ -465,17 +467,119 @@ function addAlternateExercise() {
   renderExerciseList();
 }
 
+// Saved card order per Log tab ({ tabId: [exId, ...] }), set by long-press dragging
+let exerciseOrder = {};
+
+// Put the form's exercises in the saved order for this tab (new ones keep their place at the end)
+function applySavedOrder() {
+  const order = exerciseOrder[activeDay] || [];
+  const rank = id => { const i = order.indexOf(id); return i < 0 ? order.length + 1 : i; };
+  const keys = Object.keys(sessionSets);
+  const sorted = keys.map((k, i) => [k, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const reordered = {};
+  sorted.forEach(k => { reordered[k] = sessionSets[k]; });
+  sessionSets = reordered;
+}
+
 function renderExerciseList() {
   const day = dayById(activeDay);
   document.getElementById('log-title').textContent = `Log: ${day.label}`;
   const list = document.getElementById('exercise-list');
   list.innerHTML = '';
+  applySavedOrder();
 
   Object.keys(sessionSets).forEach(exId => {
     const ex = day.exercises.find(e => e.id === exId);
     if (!ex) return;
     list.appendChild(buildExerciseCard(ex));
   });
+}
+
+// ── DRAG TO REORDER ──────────────────────────────────────
+// Long-press a card (not on an input or button) and drag it up or down. The new order
+// is saved for this tab, merged with the existing order so exercises not on the form
+// today keep their places.
+function saveCardOrder() {
+  const shown = [...document.querySelectorAll('#exercise-list .exercise-card')].map(c => c.dataset.exId);
+  const reordered = {};
+  shown.forEach(id => { reordered[id] = sessionSets[id]; });
+  sessionSets = reordered;
+  const previous = (exerciseOrder[activeDay] || []).filter(id => !shown.includes(id));
+  // Keep exercises that weren't shown roughly where they were: after the shown ones
+  exerciseOrder[activeDay] = [...shown, ...previous];
+  setSetting('exerciseOrder', exerciseOrder);
+}
+
+function setupCardDrag() {
+  const list = document.getElementById('exercise-list');
+  const LONG_PRESS_MS = 400, MOVE_CANCEL_PX = 10;
+  let timer = null, startX = 0, startY = 0, drag = null;
+
+  const isControl = el => el.closest('input, select, textarea, button, a, .form-link');
+  const pointFrom = e => (e.touches ? e.touches[0] : e);
+
+  const begin = (card, y) => {
+    const rect = card.getBoundingClientRect();
+    const ph = document.createElement('div');
+    ph.className = 'exercise-card-placeholder';
+    ph.style.height = rect.height + 'px';
+    card.after(ph);
+    card.classList.add('dragging');
+    card.style.width = rect.width + 'px';
+    card.style.top = rect.top + 'px';
+    card.style.left = rect.left + 'px';
+    drag = { card, ph, offset: y - rect.top };
+    navigator.vibrate?.(15);
+  };
+
+  const moveTo = y => {
+    const { card, ph, offset } = drag;
+    card.style.top = (y - offset) + 'px';
+    // Move the placeholder past whichever card's middle the finger crossed
+    const others = [...list.querySelectorAll('.exercise-card:not(.dragging)')];
+    const before = others.find(c => { const r = c.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    if (before) { if (before.previousElementSibling !== ph) list.insertBefore(ph, before); }
+    else if (list.lastElementChild !== ph) list.appendChild(ph);
+    // Scroll the page when dragging near the top or bottom edge
+    if (y < 80) window.scrollBy(0, -12);
+    else if (y > innerHeight - 140) window.scrollBy(0, 12);
+  };
+
+  const finish = () => {
+    clearTimeout(timer); timer = null;
+    if (!drag) return;
+    const { card, ph } = drag;
+    ph.replaceWith(card);
+    card.classList.remove('dragging');
+    card.style.width = card.style.top = card.style.left = '';
+    drag = null;
+    saveCardOrder();
+  };
+
+  const onDown = e => {
+    const card = e.target.closest('.exercise-card');
+    if (!card || isControl(e.target) || (e.button !== undefined && e.button !== 0)) return;
+    const pt = pointFrom(e);
+    startX = pt.clientX; startY = pt.clientY;
+    timer = setTimeout(() => { timer = null; begin(card, startY); }, LONG_PRESS_MS);
+  };
+  const onMove = e => {
+    const pt = pointFrom(e);
+    if (drag) { e.preventDefault(); moveTo(pt.clientY); return; }
+    if (timer && Math.hypot(pt.clientX - startX, pt.clientY - startY) > MOVE_CANCEL_PX) {
+      clearTimeout(timer); timer = null; // finger moved first: it's a scroll, not a long press
+    }
+  };
+
+  list.addEventListener('touchstart', onDown, { passive: true });
+  document.addEventListener('touchmove', onMove, { passive: false });
+  document.addEventListener('touchend', finish);
+  document.addEventListener('touchcancel', finish);
+  list.addEventListener('mousedown', onDown);
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', finish);
+  // Stop the long-press text-selection / context menu on cards
+  list.addEventListener('contextmenu', e => { if (e.target.closest('.exercise-card') && !isControl(e.target)) e.preventDefault(); });
 }
 
 function buildExerciseCard(ex) {

@@ -540,3 +540,14 @@ textarea.input-field { resize: vertical; }
 .goal-bar div { height: 100%; background: var(--accent); border-radius: 4px; }
 .last-week-facts { font-size: 15px; font-weight: 600; }
 .last-week-cheer { font-size: 13px; margin-top: 4px; }
+
+/* Drag to reorder exercise cards (long press) */
+.exercise-card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.exercise-card input, .exercise-card textarea { -webkit-user-select: text; user-select: text; }
+.exercise-card.dragging {
+  position: fixed; z-index: 150; margin: 0; pointer-events: none;
+  border-color: var(--accent); box-shadow: 0 10px 28px rgba(0,0,0,0.5); transform: scale(1.02);
+}
+.exercise-card-placeholder {
+  border: 2px dashed var(--accent); border-radius: var(--radius); margin-bottom: 10px; opacity: 0.5;
+}
