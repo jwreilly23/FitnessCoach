@@ -288,6 +288,9 @@ textarea.input-field { resize: vertical; }
   width: 100%;
 }
 .set-input:focus { border-color: var(--accent); }
+/* Empty boxes (reps, weight, RPE) get a lighter fill so what's left to log stands out */
+.set-input:placeholder-shown { background: #3d3d3d; border-color: #4a4a4a; }
+.set-input:placeholder-shown::placeholder { color: #9a9a9a; }
 
 .set-del {
   background: none;
