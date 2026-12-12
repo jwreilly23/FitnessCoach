@@ -2007,6 +2007,11 @@ async function loadSettings() {
 
   document.getElementById('send-recap-btn').onclick  = sendRecap;
   document.getElementById('export-btn').onclick      = exportData;
+  document.getElementById('import-btn').onclick      = () => document.getElementById('import-file').click();
+  document.getElementById('import-file').onchange    = e => {
+    if (e.target.files[0]) importData(e.target.files[0]);
+    e.target.value = '';
+  };
   document.getElementById('fitbit-sync-week-btn').onclick = () => syncFitbitHistory(7);
   document.getElementById('fitbit-sync-btn').onclick = () => syncFitbitHistory();
   document.getElementById('clear-data-btn').onclick  = clearData;
@@ -2114,14 +2119,37 @@ async function buildRecapBody() {
 }
 
 // ── EXPORT / CLEAR ────────────────────────────────────────
+// Backup file: all workouts plus settings (email, EmailJS keys, daily steps)
 async function exportData() {
-  const workouts = await dbGetAll('workouts');
-  const blob = new Blob([JSON.stringify(workouts, null, 2)], { type: 'application/json' });
+  const backup = { app: 'FitnessCoach', version: 2, exported: new Date().toISOString(),
+                   workouts: await dbGetAll('workouts'), settings: await dbGetAll('settings') };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
   a.href = url; a.download = `fitnesscoach-backup-${new Date().toISOString().slice(0,10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+// Restore a backup made with Export (this version's format, or older files that are
+// just a list of workouts). Workouts keep their ids, so restoring twice doesn't duplicate.
+async function importData(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    const workouts = Array.isArray(data) ? data : data.workouts;
+    if (!Array.isArray(workouts)) throw new Error('not a FitnessCoach backup');
+    for (const w of workouts) {
+      if (w && w.date && typeof w.id === 'number') await dbPut('workouts', w);
+    }
+    for (const st of (Array.isArray(data.settings) ? data.settings : [])) {
+      if (st && typeof st.key === 'string') await dbPut('settings', st);
+    }
+    showToast(`Restored ${workouts.length} workouts`, 'success');
+    await renderHome();
+    await renderHistory();
+  } catch (err) {
+    showToast(`Couldn't restore that file (${err.message})`, 'error');
+  }
 }
 
 async function clearData() {
